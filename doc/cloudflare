@@ -1,0 +1,713 @@
+이 문서는 klyricx-web 프로젝트의 현재 Cloudflare 배포 설정을 정리한 문서입니다.
+
+  
+
+## 목차
+
+  
+
+1. [현재 프로젝트 상태](#현재-프로젝트-상태)
+
+2. [설정 파일 구성](#설정-파일-구성)
+
+3. [로컬 개발](#로컬-개발)
+
+4. [배포](#배포)
+
+5. [문제 해결](#문제-해결)
+
+  
+
+## 현재 프로젝트 상태
+
+  
+
+### 프로젝트 정보
+
+- **프로젝트 이름**: klyricx-web
+
+- **프레임워크**: Next.js 15.5.6
+
+- **React 버전**: 19.0.0
+
+- **배포 플랫폼**: Cloudflare Workers/Pages
+
+  
+
+### 설치된 패키지
+
+  
+
+**의존성 (dependencies)**
+
+- `@opennextjs/cloudflare`: ^1.14.7
+
+- `next`: ^15.5.6
+
+- `react`: ^19.0.0
+
+- `react-dom`: ^19.0.0
+
+  
+
+**개발 의존성 (devDependencies)**
+
+- `wrangler`: ^4.54.0
+
+- `typescript`: ^5
+
+- `tailwindcss`: ^4
+
+- 기타 개발 도구들
+
+  
+
+### package.json 스크립트
+
+  
+
+현재 설정된 스크립트:
+
+  
+
+```json
+
+{
+
+"scripts": {
+
+"dev": "PORT=3001 next dev",
+
+"build": "next build",
+
+"start": "next start",
+
+"lint": "eslint",
+
+"preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+
+"deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+
+"upload": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+
+"cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+
+}
+
+}
+
+```
+
+  
+
+**스크립트 설명:**
+
+- `dev`: 로컬 개발 서버 실행 (포트 3001)
+
+- `build`: Next.js 프로젝트 빌드
+
+- `start`: 프로덕션 서버 실행
+
+- `lint`: ESLint 실행
+
+- `preview`: Cloudflare 환경에서 로컬 미리보기
+
+- `deploy`: Cloudflare에 빌드 및 배포
+
+- `upload`: Cloudflare에 빌드 및 배포 (CI/CD용)
+
+- `cf-typegen`: Cloudflare 환경 타입 생성
+
+  
+
+## 설정 파일 구성
+
+  
+
+### 1. next.config.ts
+
+  
+
+현재 설정:
+
+  
+
+```typescript
+
+import type { NextConfig } from "next";
+
+  
+
+const nextConfig: NextConfig = {
+
+// Cloudflare Workers를 사용하므로 output: 'export' 제거
+
+images: {
+
+unoptimized: true,
+
+},
+
+};
+
+  
+
+export default nextConfig;
+
+```
+
+  
+
+**설정 내용:**
+
+- `images.unoptimized: true`: Cloudflare에서는 이미지 최적화를 비활성화
+
+- `output: 'export'` 제거: Cloudflare Workers는 서버 사이드 렌더링을 지원하므로 정적 내보내기 불필요
+
+  
+
+### 2. open-next.config.ts
+
+  
+
+현재 설정:
+
+  
+
+```typescript
+
+import { defineCloudflareConfig } from "@opennextjs/cloudflare";
+
+  
+
+export default defineCloudflareConfig();
+
+```
+
+  
+
+**설정 내용:**
+
+- 기본 OpenNext Cloudflare 설정 사용
+
+- 추가 커스터마이징이 필요한 경우 이 파일에서 설정 가능
+
+  
+
+### 3. wrangler.toml
+
+  
+
+현재 설정:
+
+  
+
+```toml
+
+main = ".open-next/worker.js"
+
+name = "klyricx-web"
+
+compatibility_date = "2025-12-31"
+
+compatibility_flags = ["nodejs_compat"]
+
+  
+
+[assets]
+
+directory = ".open-next/assets"
+
+binding = "ASSETS"
+
+  
+
+[[routes]]
+
+pattern = "klyricx.com"
+
+custom_domain = true
+
+```
+
+  
+
+**설정 설명:**
+
+- `main`: OpenNext가 생성한 Worker 파일 경로
+
+- `name`: Cloudflare Workers 프로젝트 이름 (klyricx-web)
+
+- `compatibility_date`: Cloudflare Workers 호환성 날짜 (2025-12-31)
+
+- `compatibility_flags`: Node.js 호환성 플래그 활성화
+
+- `assets`: 정적 자산 디렉토리 설정 (.open-next/assets)
+
+- `routes`: 커스텀 도메인 라우팅 설정 (klyricx.com)
+
+  
+
+## 로컬 개발
+
+  
+
+### 1. 일반 Next.js 개발 서버 실행
+
+  
+
+```bash
+
+npm run dev
+
+```
+
+  
+
+개발 서버는 **포트 3001**에서 실행됩니다.
+
+브라우저에서 `http://localhost:3001`로 접속할 수 있습니다.
+
+  
+
+### 2. Cloudflare 환경에서 미리보기
+
+  
+
+```bash
+
+npm run preview
+
+```
+
+  
+
+이 명령은 OpenNext로 빌드한 후 로컬에서 Cloudflare Workers 환경을 시뮬레이션합니다.
+
+배포 전에 Cloudflare 환경에서의 동작을 테스트할 수 있습니다.
+
+  
+
+## 배포
+
+  
+
+### 방법 1: Wrangler CLI를 사용한 배포
+
+  
+
+```bash
+
+# 1. Cloudflare에 로그인
+
+npx wrangler login
+
+  
+
+# 2. 빌드 및 배포
+
+npm run deploy
+
+```
+
+  
+
+### 방법 2: Cloudflare Pages를 사용한 배포
+
+  
+
+1. **Cloudflare Dashboard에서 프로젝트 생성**
+
+- Cloudflare Dashboard → Pages → Create a project
+
+- Git 저장소 연결 (GitHub, GitLab 등)
+
+  
+
+2. **빌드 설정**
+
+- **Build command**: `npm ci && npm run build && npm run upload`
+
+- **Build output directory**: `.open-next`
+
+- **Root directory**: `/` (프로젝트 루트)
+
+- **Node.js version**: 20 (권장)
+
+  
+
+3. **환경 변수 설정** (필요한 경우)
+
+- Cloudflare Dashboard → Pages → Settings → Environment variables
+
+- 프로덕션, 미리보기, 개발 환경별로 설정 가능
+
+  
+
+4. **자동 배포**
+
+- Git 저장소에 푸시하면 자동으로 빌드 및 배포됩니다.
+
+- Pull Request 생성 시 미리보기 배포 자동 생성
+
+  
+
+### 방법 3: GitHub Actions를 사용한 CI/CD
+
+  
+
+`.github/workflows/deploy.yml` 파일을 생성하여 자동 배포를 설정할 수 있습니다:
+
+  
+
+```yaml
+
+name: Deploy to Cloudflare
+
+  
+
+on:
+
+push:
+
+branches:
+
+- main
+
+pull_request:
+
+branches:
+
+- main
+
+  
+
+jobs:
+
+deploy:
+
+runs-on: ubuntu-latest
+
+steps:
+
+- uses: actions/checkout@v4
+
+- name: Setup Node.js
+
+uses: actions/setup-node@v4
+
+with:
+
+node-version: '20'
+
+cache: 'npm'
+
+- name: Install dependencies
+
+run: npm ci
+
+- name: Build
+
+run: npm run build
+
+- name: Deploy to Cloudflare
+
+run: npm run upload
+
+env:
+
+CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+```
+
+  
+
+**GitHub Secrets 설정:**
+
+- `CLOUDFLARE_API_TOKEN`: Cloudflare API 토큰
+
+- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare 계정 ID
+
+  
+
+**참고**: 현재 프로젝트에는 GitHub Actions 워크플로우 파일이 설정되어 있지 않습니다.
+
+  
+
+## 커스텀 도메인 설정
+
+  
+
+현재 프로젝트는 `klyricx.com` 도메인으로 설정되어 있습니다.
+
+  
+
+### 현재 설정
+
+- **도메인**: klyricx.com
+
+- **설정 파일**: `wrangler.toml`의 `[[routes]]` 섹션
+
+  
+
+### 도메인 추가/변경 방법
+
+  
+
+1. **Cloudflare Dashboard에서 도메인 추가**
+
+- Workers & Pages → klyricx-web 프로젝트 선택 → Custom domains
+
+- 도메인 추가
+
+  
+
+2. **wrangler.toml 업데이트**
+
+```toml
+
+[[routes]]
+
+pattern = "your-domain.com"
+
+custom_domain = true
+
+```
+
+  
+
+3. **DNS 설정**
+
+- Cloudflare DNS에서 CNAME 레코드 추가
+
+- 또는 Cloudflare Pages가 자동으로 설정
+
+  
+
+## 문제 해결
+
+  
+
+### 빌드 오류
+
+  
+
+**문제**: `npm run upload` 스크립트를 찾을 수 없음
+
+  
+
+**해결**: ✅ 이미 `package.json`에 설정되어 있음
+
+  
+
+**문제**: OpenNext 빌드 실패
+
+  
+
+**해결**:
+
+- `npm ci`로 의존성 재설치
+
+- `.open-next` 디렉토리 삭제 후 재빌드
+
+- Node.js 버전 확인 (20 이상 권장)
+
+  
+
+### 이미지 최적화 오류
+
+  
+
+**문제**: Next.js Image 컴포넌트 오류
+
+  
+
+**해결**: ✅ `next.config.ts`에서 이미지 최적화가 비활성화되어 있음
+
+  
+
+### 환경 변수 문제
+
+  
+
+**문제**: 환경 변수가 작동하지 않음
+
+  
+
+**해결**:
+
+- Cloudflare Dashboard에서 환경 변수 설정
+
+- Workers & Pages → 프로젝트 → Settings → Environment variables
+
+- `wrangler.toml`에 `[vars]` 섹션 추가:
+
+```toml
+
+[vars]
+
+NODE_ENV = "production"
+
+API_URL = "https://api.example.com"
+
+```
+
+  
+
+### 빌드 시간 초과
+
+  
+
+**문제**: 빌드가 너무 오래 걸림
+
+  
+
+**해결**:
+
+- 불필요한 의존성 제거
+
+- `.next` 캐시 활용
+
+- Cloudflare Pages 빌드 설정 최적화
+
+- 빌드 타임아웃 설정 확인 (기본 20분)
+
+  
+
+### 포트 충돌
+
+  
+
+**문제**: 개발 서버 포트 충돌
+
+  
+
+**해결**: ✅ 현재 `dev` 스크립트가 포트 3001로 설정되어 있음
+
+- 다른 포트가 필요한 경우 `package.json`의 `dev` 스크립트 수정
+
+  
+
+### TypeScript 타입 오류
+
+  
+
+**문제**: Cloudflare 환경 타입이 인식되지 않음
+
+  
+
+**해결**:
+
+```bash
+
+npm run cf-typegen
+
+```
+
+이 명령으로 `cloudflare-env.d.ts` 파일을 생성하여 TypeScript 타입 지원
+
+  
+
+## 참고 자료
+
+  
+
+- [OpenNext Cloudflare 문서](https://opennext.js.org/cloudflare)
+
+- [Cloudflare Workers 문서](https://developers.cloudflare.com/workers/)
+
+- [Cloudflare Pages 문서](https://developers.cloudflare.com/pages/)
+
+- [Next.js 배포 문서](https://nextjs.org/docs/app/building-your-application/deploying)
+
+  
+
+## 추가 팁
+
+  
+
+1. **로컬 테스트**: 배포 전에 `npm run preview`로 로컬에서 Cloudflare 환경을 테스트하세요.
+
+  
+
+2. **환경 변수 관리**: 민감한 정보는 Cloudflare Dashboard의 환경 변수로 관리하세요.
+
+- 프로덕션, 미리보기, 개발 환경별로 분리 관리 가능
+
+  
+
+3. **성능 모니터링**: Cloudflare Dashboard에서 Workers 메트릭을 확인하세요.
+
+- Workers & Pages → 프로젝트 → Analytics
+
+  
+
+4. **캐싱 전략**: 정적 자산은 자동으로 캐싱되며, 필요시 `Cache-Control` 헤더를 설정할 수 있습니다.
+
+  
+
+5. **빌드 최적화**:
+
+- `.next` 디렉토리는 Git에 커밋하지 않음
+
+- `.open-next` 디렉토리는 빌드 결과물이므로 Git에 커밋하지 않음
+
+  
+
+6. **디버깅**:
+
+- `wrangler tail` 명령으로 실시간 로그 확인
+
+- Cloudflare Dashboard의 실시간 로그 기능 활용
+
+  
+
+## 현재 프로젝트 구조
+
+  
+
+```
+
+klyricx-web/
+
+├── app/ # Next.js App Router
+
+├── components/ # React 컴포넌트
+
+├── lib/ # 유틸리티 및 라이브러리
+
+├── public/ # 정적 파일
+
+├── next.config.ts # Next.js 설정
+
+├── open-next.config.ts # OpenNext Cloudflare 설정
+
+├── wrangler.toml # Cloudflare Workers 설정
+
+└── package.json # 프로젝트 의존성 및 스크립트
+
+```
+
+  
+
+## 배포 체크리스트
+
+  
+
+배포 전 확인사항:
+
+  
+
+- [ ] `npm run build` 성공 확인
+
+- [ ] `npm run preview`로 로컬 테스트 완료
+
+- [ ] 환경 변수 설정 확인
+
+- [ ] 커스텀 도메인 설정 확인 (klyricx.com)
+
+- [ ] `wrangler.toml` 설정 확인
+
+- [ ] Git 저장소 최신 상태 확인
